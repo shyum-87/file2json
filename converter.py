@@ -103,7 +103,56 @@ EXTRACTORS = {
 
 
 def convert_file(file_path: Path, config: dict) -> dict:
-    raise NotImplementedError
+    """단일 문서 파일을 RAG용 JSON 구조로 변환."""
+    ext = file_path.suffix.lower()
+    if ext not in EXTRACTORS:
+        raise ValueError(f"지원하지 않는 파일 형식: {ext}")
+
+    chunk_size = config["chunking"]["chunk_size"]
+    overlap = config["chunking"]["overlap"]
+    language = config.get("document", {}).get("default_language", "ko")
+
+    segments, doc_metadata = EXTRACTORS[ext](file_path)
+
+    all_text = "\n".join(text for _, text in segments if text.strip())
+    if not all_text.strip():
+        raise ValueError("텍스트를 추출할 수 없습니다 (빈 파일이거나 이미지 전용 PDF)")
+
+    file_meta = get_file_metadata(file_path)
+
+    all_chunks = []
+    global_chunk_id = 0
+    for page_num, seg_text in segments:
+        if not seg_text.strip():
+            continue
+        seg_chunks = chunk_text(seg_text, chunk_size, overlap)
+        for c in seg_chunks:
+            c["chunk_id"] = global_chunk_id
+            c["page"] = page_num
+            all_chunks.append(c)
+            global_chunk_id += 1
+
+    for i, chunk in enumerate(all_chunks):
+        if i == 0:
+            chunk["position"] = "first"
+        elif i == len(all_chunks) - 1:
+            chunk["position"] = "last"
+        else:
+            chunk["position"] = "middle"
+
+    return {
+        "source": file_path.name,
+        "file_type": ext.lstrip("."),
+        "file_size_kb": file_meta["file_size_kb"],
+        "created_at": file_meta["created_at"],
+        "converted_at": datetime.now().isoformat(),
+        "author": doc_metadata.get("author"),
+        "title": doc_metadata.get("title"),
+        "language": language,
+        "total_chars": len(all_text),
+        "total_chunks": len(all_chunks),
+        "chunks": all_chunks,
+    }
 
 
 def save_json(data: dict, output_dir: Path) -> Path:

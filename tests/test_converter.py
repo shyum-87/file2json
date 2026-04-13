@@ -1,5 +1,6 @@
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, patch as mock_patch
+import converter
 from converter import chunk_text, load_config, get_file_metadata, extract_docx, extract_xlsx, extract_pptx, extract_pdf, convert_file, save_json
 
 
@@ -201,3 +202,66 @@ def test_extract_pdf(tmp_path):
     assert segments[1] == (2, "2페이지 내용입니다.")
     assert meta["author"] is None
     assert meta["title"] is None
+
+
+def test_convert_file_unsupported(tmp_path):
+    f = tmp_path / "test.txt"
+    f.write_text("내용")
+    config = {"chunking": {"chunk_size": 500, "overlap": 50}, "document": {"default_language": "ko"}}
+    with pytest.raises(ValueError, match="지원하지 않는 파일 형식"):
+        convert_file(f, config)
+
+
+def test_convert_file_empty_text(tmp_path):
+    f = tmp_path / "test.docx"
+    f.write_bytes(b"")
+    config = {"chunking": {"chunk_size": 500, "overlap": 50}, "document": {"default_language": "ko"}}
+    mock_extractor = MagicMock(return_value=([(None, "")], {"author": None, "title": None}))
+    with patch.dict("converter.EXTRACTORS", {".docx": mock_extractor}):
+        with patch("converter.get_file_metadata", return_value={"file_size_kb": 0.0, "created_at": "2026-01-01T00:00:00"}):
+            with pytest.raises(ValueError, match="텍스트를 추출할 수 없습니다"):
+                convert_file(f, config)
+
+
+def test_convert_file_docx(tmp_path):
+    f = tmp_path / "report.docx"
+    f.write_bytes(b"")
+    config = {"chunking": {"chunk_size": 10, "overlap": 2}, "document": {"default_language": "ko"}}
+
+    fake_text = "가" * 25
+    mock_extractor = MagicMock(return_value=([(None, fake_text)], {"author": "홍길동", "title": "보고서"}))
+    with patch.dict("converter.EXTRACTORS", {".docx": mock_extractor}):
+        with patch("converter.get_file_metadata", return_value={"file_size_kb": 1.5, "created_at": "2026-01-01T00:00:00"}):
+            result = convert_file(f, config)
+
+    assert result["source"] == "report.docx"
+    assert result["file_type"] == "docx"
+    assert result["author"] == "홍길동"
+    assert result["title"] == "보고서"
+    assert result["language"] == "ko"
+    assert result["total_chars"] == 25
+    assert result["total_chunks"] == len(result["chunks"])
+    assert result["chunks"][0]["position"] == "first"
+    assert result["chunks"][-1]["position"] == "last"
+    for chunk in result["chunks"][1:-1]:
+        assert chunk["position"] == "middle"
+    for chunk in result["chunks"]:
+        assert chunk["page"] is None
+
+
+def test_convert_file_pdf_page_numbers(tmp_path):
+    f = tmp_path / "doc.pdf"
+    f.write_bytes(b"")
+    config = {"chunking": {"chunk_size": 500, "overlap": 50}, "document": {"default_language": "ko"}}
+
+    mock_extractor = MagicMock(return_value=(
+        [(1, "1페이지 내용"), (2, "2페이지 내용")],
+        {"author": None, "title": None}
+    ))
+    with patch.dict("converter.EXTRACTORS", {".pdf": mock_extractor}):
+        with patch("converter.get_file_metadata", return_value={"file_size_kb": 2.0, "created_at": "2026-01-01T00:00:00"}):
+            result = convert_file(f, config)
+
+    pages = [c["page"] for c in result["chunks"]]
+    assert 1 in pages
+    assert 2 in pages
