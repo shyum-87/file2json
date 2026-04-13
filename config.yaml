@@ -1,0 +1,10 @@
+chunking:
+  chunk_size: 500
+  overlap: 50
+
+paths:
+  input_dir: ./files
+  output_dir: ./output
+
+document:
+  default_language: ko

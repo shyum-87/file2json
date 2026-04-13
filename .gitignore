@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+output/
+files/
+!files/.gitkeep
+!output/.gitkeep
+.claude/
