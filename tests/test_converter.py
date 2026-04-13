@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import patch, MagicMock
-from converter import chunk_text, load_config, get_file_metadata
+from converter import chunk_text, load_config, get_file_metadata, extract_docx, extract_xlsx, extract_pptx, extract_pdf, convert_file, save_json
 
 
 def test_chunk_text_empty():
@@ -65,3 +65,72 @@ def test_get_file_metadata(tmp_path):
     assert meta["file_size_kb"] > 0
     from datetime import datetime
     datetime.fromisoformat(meta["created_at"])  # ISO 형식 확인
+
+
+def test_extract_docx(tmp_path):
+    mock_para1 = MagicMock()
+    mock_para1.text = "첫 번째 단락입니다."
+    mock_para2 = MagicMock()
+    mock_para2.text = ""  # 빈 단락은 제외
+    mock_para3 = MagicMock()
+    mock_para3.text = "두 번째 단락입니다."
+
+    mock_doc = MagicMock()
+    mock_doc.paragraphs = [mock_para1, mock_para2, mock_para3]
+    mock_doc.core_properties.author = "홍길동"
+    mock_doc.core_properties.title = "테스트 문서"
+
+    dummy_file = tmp_path / "test.docx"
+    dummy_file.write_bytes(b"")
+
+    with patch("converter.DocxDocument", return_value=mock_doc):
+        segments, meta = extract_docx(dummy_file)
+
+    assert len(segments) == 1
+    page_num, text = segments[0]
+    assert page_num is None
+    assert "첫 번째 단락입니다." in text
+    assert "두 번째 단락입니다." in text
+    assert meta["author"] == "홍길동"
+    assert meta["title"] == "테스트 문서"
+
+
+def test_extract_docx_no_author(tmp_path):
+    mock_doc = MagicMock()
+    mock_doc.paragraphs = [MagicMock(text="텍스트")]
+    mock_doc.core_properties.author = ""
+    mock_doc.core_properties.title = ""
+
+    dummy_file = tmp_path / "test.docx"
+    dummy_file.write_bytes(b"")
+
+    with patch("converter.DocxDocument", return_value=mock_doc):
+        _, meta = extract_docx(dummy_file)
+
+    assert meta["author"] is None
+    assert meta["title"] is None
+
+
+def test_extract_xlsx(tmp_path):
+    mock_sheet = MagicMock()
+    mock_sheet.iter_rows.return_value = [
+        ("셀A", "셀B"),
+        (None,),  # None 셀은 건너뜀
+    ]
+
+    mock_wb = MagicMock()
+    mock_wb.worksheets = [mock_sheet]
+
+    dummy_file = tmp_path / "test.xlsx"
+    dummy_file.write_bytes(b"")
+
+    with patch("converter.openpyxl.load_workbook", return_value=mock_wb):
+        segments, meta = extract_xlsx(dummy_file)
+
+    assert len(segments) == 1
+    page_num, text = segments[0]
+    assert page_num is None
+    assert "셀A" in text
+    assert "셀B" in text
+    assert meta["author"] is None
+    assert meta["title"] is None
