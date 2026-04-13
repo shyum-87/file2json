@@ -1,5 +1,6 @@
 import pytest
-from converter import chunk_text
+from unittest.mock import patch, MagicMock
+from converter import chunk_text, load_config, get_file_metadata
 
 
 def test_chunk_text_empty():
@@ -39,3 +40,28 @@ def test_chunk_text_ids_sequential():
     text = "가" * 1100
     result = chunk_text(text, 500, 50)
     assert [c["chunk_id"] for c in result] == list(range(len(result)))
+
+
+def test_load_config(tmp_path):
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text(
+        "chunking:\n  chunk_size: 300\n  overlap: 30\n"
+        "paths:\n  input_dir: ./files\n  output_dir: ./output\n"
+        "document:\n  default_language: ko\n",
+        encoding="utf-8"
+    )
+    config = load_config(str(cfg_file))
+    assert config["chunking"]["chunk_size"] == 300
+    assert config["chunking"]["overlap"] == 30
+    assert config["document"]["default_language"] == "ko"
+
+
+def test_get_file_metadata(tmp_path):
+    f = tmp_path / "test.pdf"
+    f.write_bytes(b"dummy content")
+    meta = get_file_metadata(f)
+    assert "file_size_kb" in meta
+    assert "created_at" in meta
+    assert meta["file_size_kb"] > 0
+    from datetime import datetime
+    datetime.fromisoformat(meta["created_at"])  # ISO 형식 확인

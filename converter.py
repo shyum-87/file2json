@@ -40,3 +40,12 @@ def chunk_text(text: str, chunk_size: int, overlap: int) -> list[dict]:
         chunk_id += 1
 
     return chunks
+
+
+def get_file_metadata(file_path: Path) -> dict:
+    """OS 파일 속성에서 크기와 생성일시 추출."""
+    stat = file_path.stat()
+    return {
+        "file_size_kb": round(stat.st_size / 1024, 2),
+        "created_at": datetime.fromtimestamp(stat.st_ctime).isoformat(),
+    }
