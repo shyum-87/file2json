@@ -9,6 +9,7 @@ from docx import Document as DocxDocument
 from pptx import Presentation
 import openpyxl
 import pdfplumber
+from langdetect import detect as langdetect_detect, LangDetectException
 
 
 def load_config(config_path: str = "config.yaml") -> dict:
@@ -110,13 +111,18 @@ def convert_file(file_path: Path, config: dict) -> dict:
 
     chunk_size = config["chunking"]["chunk_size"]
     overlap = config["chunking"]["overlap"]
-    language = config.get("document", {}).get("default_language", "ko")
+    default_language = config.get("document", {}).get("default_language", "ko")
 
     segments, doc_metadata = EXTRACTORS[ext](file_path)
 
     all_text = "\n".join(text for _, text in segments if text.strip())
     if not all_text.strip():
         raise ValueError("텍스트를 추출할 수 없습니다 (빈 파일이거나 이미지 전용 PDF)")
+
+    try:
+        language = langdetect_detect(all_text[:2000])  # 앞 2000자로 감지 (속도/정확도 균형)
+    except LangDetectException:
+        language = default_language
 
     file_meta = get_file_metadata(file_path)
 

@@ -267,6 +267,33 @@ def test_convert_file_pdf_page_numbers(tmp_path):
     assert 2 in pages
 
 
+def test_convert_file_language_detected_korean(tmp_path):
+    """한국어 텍스트는 language가 'ko'로 감지됨"""
+    f = tmp_path / "report.docx"
+    f.write_bytes(b"")
+    config = {"chunking": {"chunk_size": 500, "overlap": 50}, "document": {"default_language": "en"}}
+    korean_text = "이 문서는 사내 보안 정책에 관한 내용을 담고 있습니다. 모든 직원은 반드시 숙지해야 합니다."
+    mock_extractor = MagicMock(return_value=([(None, korean_text)], {"author": None, "title": None}))
+    with patch.dict("converter.EXTRACTORS", {".docx": mock_extractor}):
+        with patch("converter.get_file_metadata", return_value={"file_size_kb": 1.0, "created_at": "2026-01-01T00:00:00"}):
+            result = convert_file(f, config)
+    assert result["language"] == "ko"
+
+
+def test_convert_file_language_fallback_on_error(tmp_path):
+    """언어 감지 실패 시 default_language로 폴백"""
+    from langdetect import LangDetectException
+    f = tmp_path / "report.docx"
+    f.write_bytes(b"")
+    config = {"chunking": {"chunk_size": 500, "overlap": 50}, "document": {"default_language": "ko"}}
+    mock_extractor = MagicMock(return_value=([(None, "!!!###")], {"author": None, "title": None}))
+    with patch.dict("converter.EXTRACTORS", {".docx": mock_extractor}):
+        with patch("converter.get_file_metadata", return_value={"file_size_kb": 1.0, "created_at": "2026-01-01T00:00:00"}):
+            with patch("converter.langdetect_detect", side_effect=LangDetectException(0, "감지 실패")):
+                result = convert_file(f, config)
+    assert result["language"] == "ko"
+
+
 def test_save_json(tmp_path):
     import json as json_module
     data = {
