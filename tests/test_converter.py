@@ -134,3 +134,70 @@ def test_extract_xlsx(tmp_path):
     assert "셀B" in text
     assert meta["author"] is None
     assert meta["title"] is None
+
+
+def test_extract_pptx(tmp_path):
+    mock_shape1 = MagicMock()
+    mock_shape1.has_text_frame = True
+    mock_para = MagicMock()
+    mock_para.text = "슬라이드 1 텍스트"
+    mock_shape1.text_frame.paragraphs = [mock_para]
+
+    mock_shape2 = MagicMock()
+    mock_shape2.has_text_frame = False
+
+    mock_slide1 = MagicMock()
+    mock_slide1.shapes = [mock_shape1, mock_shape2]
+
+    mock_shape3 = MagicMock()
+    mock_shape3.has_text_frame = True
+    mock_para2 = MagicMock()
+    mock_para2.text = "슬라이드 2 텍스트"
+    mock_shape3.text_frame.paragraphs = [mock_para2]
+    mock_slide2 = MagicMock()
+    mock_slide2.shapes = [mock_shape3]
+
+    mock_prs = MagicMock()
+    mock_prs.slides = [mock_slide1, mock_slide2]
+    mock_prs.core_properties.author = "김철수"
+    mock_prs.core_properties.title = "발표자료"
+
+    dummy_file = tmp_path / "test.pptx"
+    dummy_file.write_bytes(b"")
+
+    with patch("converter.Presentation", return_value=mock_prs):
+        segments, meta = extract_pptx(dummy_file)
+
+    assert len(segments) == 2
+    assert segments[0][0] == 1
+    assert "슬라이드 1 텍스트" in segments[0][1]
+    assert segments[1][0] == 2
+    assert "슬라이드 2 텍스트" in segments[1][1]
+    assert meta["author"] == "김철수"
+    assert meta["title"] == "발표자료"
+
+
+def test_extract_pdf(tmp_path):
+    mock_page1 = MagicMock()
+    mock_page1.extract_text.return_value = "1페이지 내용입니다."
+    mock_page2 = MagicMock()
+    mock_page2.extract_text.return_value = "2페이지 내용입니다."
+    mock_page3 = MagicMock()
+    mock_page3.extract_text.return_value = None  # 텍스트 없는 페이지
+
+    mock_pdf = MagicMock()
+    mock_pdf.__enter__ = lambda s: mock_pdf
+    mock_pdf.__exit__ = MagicMock(return_value=False)
+    mock_pdf.pages = [mock_page1, mock_page2, mock_page3]
+
+    dummy_file = tmp_path / "test.pdf"
+    dummy_file.write_bytes(b"")
+
+    with patch("converter.pdfplumber.open", return_value=mock_pdf):
+        segments, meta = extract_pdf(dummy_file)
+
+    assert len(segments) == 2
+    assert segments[0] == (1, "1페이지 내용입니다.")
+    assert segments[1] == (2, "2페이지 내용입니다.")
+    assert meta["author"] is None
+    assert meta["title"] is None

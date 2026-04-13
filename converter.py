@@ -65,11 +65,32 @@ def extract_xlsx(file_path: Path) -> tuple[list[tuple[Optional[int], str]], dict
 
 
 def extract_pptx(file_path: Path) -> tuple[list[tuple[Optional[int], str]], dict]:
-    raise NotImplementedError
+    """pptx에서 슬라이드별 텍스트 추출. 슬라이드 번호(1-based)를 page로 반환."""
+    prs = Presentation(str(file_path))
+    segments = []
+    for slide_num, slide in enumerate(prs.slides, start=1):
+        texts = []
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                for para in shape.text_frame.paragraphs:
+                    if para.text.strip():
+                        texts.append(para.text.strip())
+        if texts:
+            segments.append((slide_num, "\n".join(texts)))
+    author = prs.core_properties.author or None
+    title = prs.core_properties.title or None
+    return segments, {"author": author, "title": title}
 
 
 def extract_pdf(file_path: Path) -> tuple[list[tuple[int, str]], dict]:
-    raise NotImplementedError
+    """pdf에서 페이지별 텍스트 추출. 페이지 번호(1-based)를 page로 반환."""
+    segments = []
+    with pdfplumber.open(str(file_path)) as pdf:
+        for page_num, page in enumerate(pdf.pages, start=1):
+            text = page.extract_text()
+            if text:
+                segments.append((page_num, text))
+    return segments, {"author": None, "title": None}
 
 
 EXTRACTORS = {
