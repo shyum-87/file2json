@@ -156,7 +156,13 @@ def convert_file(file_path: Path, config: dict) -> dict:
 
 
 def save_json(data: dict, output_dir: Path) -> Path:
-    raise NotImplementedError
+    """변환 결과를 JSON 파일로 저장. 파일명은 원본명.json."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stem = Path(data["source"]).stem
+    output_path = output_dir / f"{stem}.json"
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return output_path
 
 
 def get_file_metadata(file_path: Path) -> dict:

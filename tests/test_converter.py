@@ -265,3 +265,34 @@ def test_convert_file_pdf_page_numbers(tmp_path):
     pages = [c["page"] for c in result["chunks"]]
     assert 1 in pages
     assert 2 in pages
+
+
+def test_save_json(tmp_path):
+    import json as json_module
+    data = {
+        "source": "report.pdf",
+        "file_type": "pdf",
+        "chunks": [{"chunk_id": 0, "text": "내용"}]
+    }
+    out_path = save_json(data, tmp_path)
+    assert out_path.exists()
+    assert out_path.name == "report.json"
+    loaded = json_module.loads(out_path.read_text(encoding="utf-8"))
+    assert loaded["source"] == "report.pdf"
+    assert loaded["chunks"][0]["text"] == "내용"
+
+
+def test_save_json_creates_output_dir(tmp_path):
+    output_dir = tmp_path / "new_output"
+    data = {"source": "test.docx", "chunks": []}
+    out_path = save_json(data, output_dir)
+    assert output_dir.exists()
+    assert out_path.exists()
+
+
+def test_save_json_unicode(tmp_path):
+    import json as json_module
+    data = {"source": "문서.pdf", "chunks": [{"text": "한글 텍스트"}]}
+    out_path = save_json(data, tmp_path)
+    raw = out_path.read_text(encoding="utf-8")
+    assert "한글 텍스트" in raw
